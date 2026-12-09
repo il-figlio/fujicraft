@@ -1,0 +1,61 @@
+# FujiCraft extension manifest (provisional).
+#
+# Follows the storytold/craft-extensions package contract as it stands: the fields of `craft-extension.json`
+# schema 1 (`craft-ext-core::manifest`) plus the Data / Transform / Session interaction styles of
+# docs/ARCHITECTURE.md §4. Schema 1 has no contribution list and the plug-in host is not built yet, so the
+# `[[contributions]]` tables below are declarations for review, not something a current host reads. Until
+# the host lands, the code ships built into LightCraft as the `lightcraft-fujicraft` crate.
+#
+# At release, `craft-ext prepare-release` fills `files` (path, size, SHA-256) and `provenance.commit`.
+
+schema = 1
+id = "io.github.il-figlio.fujicraft"
+name = "FujiCraft"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+kind = "plugin"
+description = "Fujifilm camera support: reads the in-camera recipe from RAF and JPEG MakerNotes, offers sixteen film looks as procedural 3D LUT profiles, and matches a photo's develop settings to its recipe."
+# Schema 1 refuses any permission; the Session contribution's needs are listed on it for review.
+permissions = []
+files = []
+
+[publisher]
+name = "il-figlio"
+
+[compat.lightcraft]
+min_app = "0.22.0"
+
+[provenance]
+source = "https://github.com/il-figlio/lightcraft"
+commit = ""
+
+# Data: no code. Sixteen looks, each a 17x17x17 LUT generated from parameters (no LUT files, no camera
+# or vendor data), registered as `lut:fuji-…` develop profiles.
+[[contributions]]
+id = "fujifilm-sims"
+style = "data"
+title = "Film looks"
+provides = "profiles"
+count = 16
+profile_prefix = "lut:fuji-"
+
+# Transform: a typed pixel function. Input and output are display-encoded sRGB in [0, 1]; the host blends
+# the result by the profile amount (0..200 %).
+[[contributions]]
+id = "fujifilm-lut-transform"
+style = "transform"
+title = "Film look transform"
+contract = "raster"
+input = "rgb-f32-srgb-display"
+output = "rgb-f32-srgb-display"
+deterministic = true
+
+# Session: reads the edited photo's MakerNote (header and EXIF only, bounded) and sets develop controls
+# through the app's exposed operations, as one undoable edit.
+[[contributions]]
+id = "fujifilm-match-recipe"
+style = "session"
+title = "Match in-camera recipe"
+reads = ["photo-metadata"]
+operations = ["develop.set"]
+undo = "single-transaction"

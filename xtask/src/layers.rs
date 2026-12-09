@@ -54,6 +54,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("scenes", Class::Layer(1)),
     ("slideshow", Class::Layer(1)),
     ("pipeline", Class::Layer(2)),
+    ("fujicraft", Class::Layer(2)),
     ("gpu", Class::Layer(3)),
     ("catalog", Class::Layer(3)),
     ("preview", Class::Layer(3)),
@@ -74,6 +75,7 @@ pub const TABLE: &[(&str, Class)] = &[
 /// Explicit orderings *within* a layer (earlier may be used by later).
 /// L0: `raster` builds on `color` and `geom`; `color` uses `geom` for matrices.
 /// L1: `raw` and `codecs` read metadata through `meta`; `develop` uses `meta` for XMP.
+/// L2: `fujicraft` registers its film looks as `pipeline` LUT profiles.
 /// L3: `gpu` runs the SAM 3 backbone of `segment` (its `sam` feature).
 pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["geom", "color", "raster"],
@@ -83,6 +85,7 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["meta", "develop"],
     &["develop", "scenes"],
     &["codecs", "raw"],
+    &["pipeline", "fujicraft"],
     &["segment", "gpu"],
 ];
 

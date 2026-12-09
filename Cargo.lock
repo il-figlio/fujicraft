@@ -5932,6 +5932,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lightcraft-fujicraft"
+version = "0.22.0"
+dependencies = [
+ "craft-tiff",
+ "lightcraft-color",
+ "lightcraft-develop",
+ "lightcraft-pipeline",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "lightcraft-geocode"
 version = "0.22.0"
 dependencies = [
