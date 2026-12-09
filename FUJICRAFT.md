@@ -111,9 +111,26 @@ pub trait CameraVendorAdapter: Send + Sync {
 
 The manifest is provisional. The shipped package contract (`craft-extension.json`, schema 1) has no contribution list yet, and the plug-in host is not built. Until then the code ships inside LightCraft.
 
-## CLI and MCP
+## CLI and automation
 
-The engine commands, `lightcraft-cli` subcommands and MCP tools for listing looks, inspecting a file's recipe and matching it are not wired yet. They come in the engine and CLI change that follows this crate, and this guide will name them then. Until that change lands, use the Rust API above.
+```sh
+lightcraft-cli fuji sims --json
+lightcraft-cli fuji inspect PHOTO.RAF
+lightcraft-cli render PHOTO.RAF -o LOOK.jpg --fuji-sim classic_chrome --fuji-amount 75
+lightcraft-cli render PHOTO.RAF -o MATCH.jpg --fuji-match
+```
+
+`--fuji-match` describes the approximation and any unmatched settings on stderr. It cannot be combined with
+`--fuji-sim`. Both run after a preset or settings file and before explicit `--set` overrides.
+
+The engine registry and desktop `--control` expose `fuji.list_sims`, `fuji.inspect` (which accepts an optional
+photo `id`), `fuji.apply_sim`, and `fuji.match_recipe`. The two edits target only the active photo and take one
+undo step each. `develop.profile` also accepts the `lut:fuji-…` IDs; use `fuji.apply_sim` to set treatment and
+filter controls together with the profile.
+
+MCP supports listing and applying looks through `command_run` or `--command-tools`. Recipe inspection and
+matching are unavailable through MCP until its backends enforce automation filesystem roots; use the local CLI
+or direct desktop control for those operations.
 
 ## Contributing
 

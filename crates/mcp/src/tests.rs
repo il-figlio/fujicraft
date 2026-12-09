@@ -82,9 +82,10 @@ fn tools_list_has_helpers_and_every_command() {
     // Headless: no UI tools.
     assert!(!names.contains(&"screenshot"));
     let hl = Headless::demo();
+    let mut seen = std::collections::HashSet::new();
     for c in hl.session.commands() {
-        assert!(!c.id.contains('_'), "command ids must not contain `_` ({})", c.id);
         let n = command_tool_name(c.id);
+        assert!(seen.insert(n.clone()), "duplicate generated tool name {n} ({})", c.id);
         assert!(names.contains(&n.as_str()), "{n}");
         assert!(n.len() <= 64 && n.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_'), "{n}");
     }
@@ -96,6 +97,20 @@ fn tools_list_has_helpers_and_every_command() {
     let mut s = Server::new(Box::new(Headless::demo())).with_command_tools(false);
     let r = rpc(&mut s, 1, "tools/list", json!({}));
     assert!(r["result"]["tools"].as_array().unwrap().iter().all(|t| !t["name"].as_str().unwrap().starts_with("cmd_")));
+}
+
+#[test]
+fn fuji_tools_resolve_underscores_and_refuse_unconfined_source_reads() {
+    let mut b = Headless::demo();
+    let listed = call_tool(&mut b, "cmd_fuji_list_sims", &json!({}));
+    assert_eq!(listed.structured.unwrap()["sims"].as_array().unwrap().len(), 16);
+    let applied = call_tool(&mut b, "cmd_fuji_apply_sim", &json!({"sim": "classic_chrome"}));
+    assert_eq!(applied.structured.unwrap()["lut_profile_id"], "lut:fuji-classic-chrome");
+    for (tool, args) in [("cmd_fuji_match_recipe", json!({})), ("command_run", json!({"id": "fuji.inspect"}))] {
+        let denied = call_tool(&mut b, tool, &args);
+        assert!(denied.is_error);
+        assert!(denied.content[0]["text"].as_str().unwrap().contains("filesystem confinement"));
+    }
 }
 
 /// A backend whose first `engine.commands` call fails, as a `--connect` server does before the app runs.

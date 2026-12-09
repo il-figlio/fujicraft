@@ -565,6 +565,7 @@ impl Session {
     }
 
     pub fn new() -> Session {
+        lightcraft_fujicraft::register_all_luts();
         Session {
             library_generation: LIBRARY_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             auto_sync: false,

@@ -4,6 +4,7 @@
 //! lightcraft-cli run [--demo | --library DIR | --connect [ADDR]] [--import PATH]… CMD [key=value…]…
 //! lightcraft-cli mcp [--headless] [--when-closed launch|headless|error] [--connect [ADDR]] [--demo] [--library DIR] [--command-tools] [FILES/FOLDERS…]
 //! lightcraft-cli render <in> -o <out> [--set control=value]… [--settings FILE.json|FILE.lcpreset] [--preset ID] [--size N] [--quality Q]
+//! lightcraft-cli fuji sims [--json] | fuji inspect FILE
 //! lightcraft-cli snapshot [--library DIR | --demo] [--script FILE.jsonl] [-o OUT.png] [--size WxH] [--scale S] [FILES…]
 //! lightcraft-cli merge hdr|panorama|hdr-panorama|hdr-batch [OPTIONS] FILES…
 //! lightcraft-cli synth-merge hdr|panorama -o DIR
@@ -69,6 +70,10 @@ USAGE:
         --settings FILE      merge a partial develop-settings JSON file, or apply the one preset of a
                              .lcpreset (preset.export) or XMP preset
         --preset ID          apply a preset (see `commands`/presets.list)
+        --fuji-sim ID        apply a film look (see `fuji sims`)
+        --fuji-amount N      profile strength 0..200 (default 100); requires --fuji-sim
+        --fuji-match         approximate the input's recorded camera recipe; conflicts with --fuji-sim
+                             These options apply after --preset/--settings and before --set.
         --size N             long edge in pixels (default: full size, cropped)
         --quality Q          JPEG/AVIF/JPEG XL quality 1..100 (default 92)
         --opt KEY=VALUE      any export option of `app.export`, repeatable (VALUE is JSON or a
@@ -77,6 +82,8 @@ USAGE:
                              --opt format=original (copy + XMP sidecar) --opt metadata=none
                              --opt addToPhotos=true --opt photosAlbum=NAME (macOS: then add
                              the file to Apple Photos, into that album)
+  lightcraft-cli fuji sims [--json]   list film looks and their corresponding camera settings
+  lightcraft-cli fuji inspect FILE    read the recorded camera recipe from a Fujifilm RAF or JPEG as JSON
   lightcraft-cli snapshot [OPTIONS] [FILES/FOLDERS…]
       Run the full app UI headlessly (no window, no GPU: CPU-rasterized egui) and write PNGs.
       Options:
@@ -206,6 +213,7 @@ fn main() -> ExitCode {
         Some("run") => run(&args[1..]),
         Some("mcp") => mcp(&args[1..]),
         Some("render") => render(&args[1..]),
+        Some("fuji") => fuji(&args[1..]),
         Some("snapshot") => snapshot(&args[1..]),
         Some("commands") => commands(&args[1..]),
         Some("merge") => merge(&args[1..]),
@@ -796,12 +804,44 @@ fn file_session() -> Session {
     Session::new().with_fs().with_default_denoise_models().with_system_clock().with_default_lens_database()
 }
 
+fn fuji(args: &[String]) -> Result<(), String> {
+    let print_json = |value: &Value| -> Result<(), String> {
+        let mut out = std::io::stdout().lock();
+        serde_json::to_writer_pretty(&mut out, value).map_err(|e| e.to_string())?;
+        writeln!(out).map_err(|e| e.to_string())
+    };
+    match args {
+        [sims] if sims == "sims" => {
+            let mut out = std::io::stdout().lock();
+            for sim in lightcraft_fujicraft::FilmSimId::ALL {
+                writeln!(out, "{:<23} {}", sim.key(), sim.name()).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
+        [sims, flag] if sims == "sims" && flag == "--json" => {
+            print_json(&Session::new().execute("fuji.list_sims", &json!({})).map_err(|e| e.to_string())?)
+        }
+        [inspect, file] if inspect == "inspect" && !file.starts_with('-') => {
+            let path = Path::new(file);
+            if !path.metadata().map_err(|e| format!("{file}: {e}"))?.is_file() {
+                return Err(format!("{file}: not a regular file"));
+            }
+            let recipe = lightcraft_fujicraft::inspect_file(path).map_err(|e| format!("{file}: {e}"))?;
+            print_json(&serde_json::to_value(recipe).map_err(|e| e.to_string())?)
+        }
+        _ => Err("usage: lightcraft-cli fuji sims [--json] | fuji inspect FILE".into()),
+    }
+}
+
 fn render(args: &[String]) -> Result<(), String> {
     let mut input = None;
     let mut output = None;
     let mut values = serde_json::Map::new();
     let mut settings = None;
     let mut preset = None;
+    let mut fuji_sim = None;
+    let mut fuji_amount = None;
+    let mut fuji_match = false;
     let mut size: Option<u64> = None;
     let mut quality = 92u8;
     let mut opts = serde_json::Map::new();
@@ -819,6 +859,12 @@ fn render(args: &[String]) -> Result<(), String> {
             }
             "--settings" => settings = Some(read_settings(take_value(args, &mut i, "--settings")?)?),
             "--preset" => preset = Some(take_value(args, &mut i, "--preset")?.to_string()),
+            "--fuji-sim" => fuji_sim = Some(take_value(args, &mut i, "--fuji-sim")?),
+            "--fuji-amount" => {
+                let value = take_value(args, &mut i, "--fuji-amount")?;
+                fuji_amount = Some(value.parse::<f64>().ok().filter(|n| (0.0..=200.0).contains(n)).ok_or("--fuji-amount expects 0..200")?);
+            }
+            "--fuji-match" => fuji_match = true,
             "--size" => size = Some(take_value(args, &mut i, "--size")?.parse().map_err(|_| "--size expects a number")?),
             "--quality" => quality = take_value(args, &mut i, "--quality")?.parse().map_err(|_| "--quality expects 1..100")?,
             "--opt" => {
@@ -831,6 +877,12 @@ fn render(args: &[String]) -> Result<(), String> {
             f => return Err(format!("unexpected argument `{f}`")),
         }
         i += 1;
+    }
+    if fuji_match && fuji_sim.is_some() {
+        return Err("--fuji-match cannot be combined with --fuji-sim".into());
+    }
+    if fuji_amount.is_some() && fuji_sim.is_none() {
+        return Err("--fuji-amount requires --fuji-sim".into());
     }
     let input = input.ok_or("render: missing input file")?;
     let output = output.ok_or("render: missing -o OUTPUT")?;
@@ -851,6 +903,15 @@ fn render(args: &[String]) -> Result<(), String> {
             run(&mut s, "preset.apply", json!({"id": "cli.settings"}))?;
         }
         None => {}
+    }
+    if let Some(sim) = fuji_sim {
+        run(&mut s, "fuji.apply_sim", json!({"sim": sim, "amount": fuji_amount}))?;
+    }
+    if fuji_match {
+        let patch = s.execute("fuji.match_recipe", &json!({})).map_err(|e| e.to_string())?;
+        if let Some(explanation) = patch["explanation"].as_str() {
+            eprintln!("lightcraft-cli: approximate camera recipe match: {explanation}");
+        }
     }
     if !values.is_empty() {
         run(&mut s, "develop.set", json!({"values": values}))?;

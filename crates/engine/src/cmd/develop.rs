@@ -794,6 +794,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("develop.profile", "Set Profile", [], None, "{id: profile id (see profiles.list), amount?: 0..200}", has_active, |s, p| {
             let id = str_param(p, "id").ok_or_else(|| bad("develop.profile", "missing id"))?.to_string();
             if !crate::presets::PROFILES.iter().any(|x| x.id == id)
+                && !lightcraft_fujicraft::FilmSimId::ALL.iter().any(|sim| sim.lut_profile_id() == id)
                 && !s.lut_profiles.iter().any(|x| x.id == id)
                 && !s.dcp_profiles.iter().any(|x| x.id == id)
             {

@@ -625,6 +625,11 @@ pub fn tool_definitions(backend: &mut dyn Backend, with_commands: bool) -> (Vec<
 }
 
 fn exec(b: &mut dyn Backend, command: &str, params: Value) -> Result<Value, String> {
+    // These commands open a catalog source directly. Neither the headless nor the window
+    // backend currently confines source reads to the agent's automation read root.
+    if matches!(command, "fuji.inspect" | "fuji.match_recipe") {
+        return Err(format!("`{command}` needs filesystem confinement, which this MCP server does not support; use the local CLI instead"));
+    }
     b.call("engine.execute", json!({"command": command, "params": params}))
 }
 
@@ -839,8 +844,19 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
     }
     let s = |k: &str| args.get(k).and_then(Value::as_str);
     if let Some(rest) = name.strip_prefix(COMMAND_TOOL_PREFIX) {
-        // Command ids never contain `_`, so the mapping is reversible.
-        return ToolResult::from(exec(b, &rest.replace('_', "."), args.clone()));
+        // Look up exact engine ids (some contain literal underscores). Retain the existing
+        // decoding for UI-only and remote commands not known to this build of the engine.
+        static COMMAND_IDS: LazyLock<HashMap<String, &'static str>> =
+            LazyLock::new(|| lightcraft_engine::command_specs().iter().map(|c| (command_tool_name(c.id), c.id)).collect());
+        let fallback;
+        let id = match COMMAND_IDS.get(name) {
+            Some(id) => *id,
+            None => {
+                fallback = rest.replace('_', ".");
+                &fallback
+            }
+        };
+        return ToolResult::from(exec(b, id, args.clone()));
     }
     match name {
         #[cfg(not(target_arch = "wasm32"))]

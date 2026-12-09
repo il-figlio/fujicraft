@@ -359,6 +359,38 @@ fn render_subcommand() {
     }
 }
 
+#[test]
+fn fuji_cli_lists_looks_and_render_applies_the_lut() {
+    let list = Command::new(binary()).args(["fuji", "sims", "--json"]).output().unwrap();
+    assert!(list.status.success(), "{}", String::from_utf8_lossy(&list.stderr));
+    let list: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(list["sims"].as_array().unwrap().len(), 16);
+
+    let input = tmp("fuji-render-in.png");
+    gradient_png(&input);
+    let out = tmp("fuji-render-out.png");
+    let render =
+        |opts: &[&str]| Command::new(binary()).env("LIGHTCRAFT_GPU", "0").arg("render").arg(&input).arg("-o").arg(&out).args(opts).output().unwrap();
+    let plain = render(&["--fuji-sim", "classic_chrome", "--fuji-amount", "0"]);
+    assert!(plain.status.success(), "{}", String::from_utf8_lossy(&plain.stderr));
+    let plain = lightcraft_codecs::decode(&std::fs::read(&out).unwrap(), Default::default()).unwrap();
+    let looked = render(&["--fuji-sim", "classic_chrome"]);
+    assert!(looked.status.success(), "{}", String::from_utf8_lossy(&looked.stderr));
+    let looked = lightcraft_codecs::decode(&std::fs::read(&out).unwrap(), Default::default()).unwrap();
+    assert_ne!(plain.to_srgb8().data, looked.to_srgb8().data);
+
+    for (opts, expected) in [
+        (&["--fuji-sim", "classic_chrome", "--fuji-match"][..], "cannot be combined"),
+        (&["--fuji-amount", "101"][..], "requires --fuji-sim"),
+        (&["--fuji-sim", "classic_chrome", "--fuji-amount", "NaN"][..], "expects 0..200"),
+        (&["--fuji-match"][..], "fuji.match_recipe"),
+    ] {
+        let result = render(opts);
+        assert!(!result.status.success(), "{opts:?}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains(expected), "{opts:?}: {}", String::from_utf8_lossy(&result.stderr));
+    }
+}
+
 /// Issue #1730: `render --settings` took a `.lcpreset` from `preset.export`, ignored its wrapper
 /// and rendered the photo unedited.
 #[test]
