@@ -353,7 +353,7 @@ impl FilmSimId {
             }
             FilmSimId::ClassicNeg => Look {
                 contrast: 0.32,
-                mid: -0.05,
+                mid: 0.08,
                 black: 0.015,
                 chroma: 0.88,
                 bands: &[
@@ -363,7 +363,7 @@ impl FilmSimId {
                     band!(250.0, 30.0, -0.10, -6.0, 0.0),
                 ],
                 shadow_tint: [-0.012, -0.016],
-                highlight_tint: [0.006, 0.022],
+                highlight_tint: [0.006, 0.005],
                 ..BASE
             },
             FilmSimId::Eterna => Look {
