@@ -301,7 +301,7 @@ const PIVOT: f32 = 0.58;
 const BASE: Look =
     Look { contrast: 0.0, mid: 0.0, black: 0.0, white: 1.0, chroma: 1.0, bands: &[], shadow_tint: [0.0; 2], highlight_tint: [0.0; 2], mono: None };
 
-const ACROS_TONE: Look = Look { contrast: 0.15, mid: 0.02, ..BASE };
+const ACROS_TONE: Look = Look { contrast: 0.05, mid: 0.02, ..BASE };
 
 impl FilmSimId {
     fn look(self) -> Look {
